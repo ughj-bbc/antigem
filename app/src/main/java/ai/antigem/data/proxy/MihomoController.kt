@@ -46,14 +46,24 @@ object MihomoController {
         runCatching {
             val target = coreFile(context)
             target.parentFile?.mkdirs()
-            val assetName = "mihomo/mihomo-arm64.gz"
+            // aapt2 gunzips a .gz asset and strips the suffix, so the packaged name is the plain one. Read the
+            // plain asset first and fall back to the .gz name for builds that did not rewrite it.
+            val packaged = "mihomo/mihomo-arm64"
+            val gzName = "mihomo/mihomo-arm64.gz"
 
             val upToDate = target.exists() && target.length() > MIN_CORE_BYTES
             if (!upToDate) {
                 ProxyStatus.appendLog("释放内核…")
-                context.assets.open(assetName).use { input ->
-                    java.util.zip.GZIPInputStream(input, 1 shl 16).use { gz ->
-                        target.outputStream().use { out -> gz.copyTo(out, 1 shl 16) }
+                val plainOk = runCatching {
+                    context.assets.open(packaged).use { input ->
+                        target.outputStream().use { out -> input.copyTo(out, 1 shl 16) }
+                    }
+                }.isSuccess
+                if (!plainOk) {
+                    context.assets.open(gzName).use { input ->
+                        java.util.zip.GZIPInputStream(input, 1 shl 16).use { gz ->
+                            target.outputStream().use { out -> gz.copyTo(out, 1 shl 16) }
+                        }
                     }
                 }
                 target.setReadable(true, true)
