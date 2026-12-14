@@ -7,12 +7,13 @@ import ai.antigem.data.proxy.ProxyStore
 import ai.antigem.data.proxy.SubscriptionFetcher
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
+import ai.antigem.ui.components.bouncyVerticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
  * Deliberately one screen. A subscription is imported, a node is picked, the log is here when something fails;
  * splitting those across pages would only add taps between the user and the four things they do.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProxySettingsScreen(cardBg: androidx.compose.ui.graphics.Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
@@ -69,7 +71,12 @@ internal fun ProxySettingsScreen(cardBg: androidx.compose.ui.graphics.Color, car
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .bouncyVerticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
         // ── 总开关 ──
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -171,18 +178,15 @@ internal fun ProxySettingsScreen(cardBg: androidx.compose.ui.graphics.Color, car
         }
         Spacer(Modifier.height(8.dp))
 
-        LazyColumn(Modifier.weight(1f, fill = false)) {
-            groups.forEach { (groupName, nodes) ->
-                item {
-                    Text(
-                        groupName,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = AppColors.textSecondary,
-                    )
-                }
-                items(nodes, key = { it.name }) { node ->
+        groups.forEach { (groupName, nodes) ->
+                Text(
+                    groupName,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = AppColors.textSecondary,
+                )
+                nodes.forEach { node ->
                     NodeRow(
                         name = node.name,
                         latency = node.latencyMs,
@@ -204,7 +208,6 @@ internal fun ProxySettingsScreen(cardBg: androidx.compose.ui.graphics.Color, car
                         },
                     )
                 }
-            }
         }
 
         if (error != null) {
@@ -216,13 +219,18 @@ internal fun ProxySettingsScreen(cardBg: androidx.compose.ui.graphics.Color, car
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
-                    val g = groups.firstOrNull()?.first ?: return@OutlinedButton
+                    val allGroups = groups.map { it.first }
+                    if (allGroups.isEmpty()) return@OutlinedButton
                     busy = true
                     scope.launch {
-                        val m = MihomoController.latencies(ProxyStore.apiPort(context), g)
-                        if (m.isNotEmpty()) {
+                        // Every group is measured: a node the user cannot see a number for looks broken.
+                        val merged = mutableMapOf<String, Int>()
+                        allGroups.forEach { g ->
+                            merged.putAll(MihomoController.latencies(ProxyStore.apiPort(context), g))
+                        }
+                        if (merged.isNotEmpty()) {
                             profiles = profiles.map { p ->
-                                p.copy(nodes = p.nodes.map { n -> n.copy(latencyMs = m[n.name] ?: n.latencyMs) })
+                                p.copy(nodes = p.nodes.map { n -> n.copy(latencyMs = merged[n.name] ?: n.latencyMs) })
                             }
                             ProxyStore.saveProfiles(context, profiles)
                         }

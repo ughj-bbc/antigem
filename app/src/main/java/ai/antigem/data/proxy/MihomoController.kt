@@ -80,7 +80,7 @@ object MihomoController {
             runCatching {
                 val mixed = ProxyStore.mixedPort(context)
                 val api = ProxyStore.apiPort(context)
-                val text = MihomoSubscription.toClashConfig(profile.raw, mixed, api)
+                val text = MihomoSubscription.toClashConfig(profile.raw, mixed, api, selected)
                 val file = configFile(context)
                 file.writeText(text)
                 ProxyStatus.appendLog("配置已写入 (${profile.nodes.size} 个节点, 端口 $mixed)")
@@ -100,6 +100,9 @@ object MihomoController {
 
             val core = ensureCore(context).getOrElse { return@withContext Result.failure(it) }
             val config = writeConfig(context, profile, selected).getOrElse { return@withContext Result.failure(it) }
+
+            val mixed = ProxyStore.mixedPort(context)
+            val api = ProxyStore.apiPort(context)
 
             runCatching {
                 ProxyStatus.appendLog("启动内核…")

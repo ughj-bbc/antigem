@@ -23,16 +23,57 @@ object MihomoSubscription {
      * The config mihomo is given. Ports and the controller are forced to the app's own, so a subscription that
      * carries its own `mixed-port` cannot make the app talk to the wrong door.
      */
-    fun toClashConfig(raw: String, mixedPort: Int, apiPort: Int): String {
+    fun toClashConfig(raw: String, mixedPort: Int, apiPort: Int, selected: String? = null): String {
         val text = raw.trim()
         val looksLikeYaml = text.startsWith("proxies:") || text.contains("\nproxies:") ||
             text.startsWith("mixed-port:") || text.contains("\nproxy-groups:")
 
-        return if (looksLikeYaml) {
+        val base = if (looksLikeYaml) {
             overridePorts(text, mixedPort, apiPort)
         } else {
             buildFromLinks(decodeMaybeBase64(text), mixedPort, apiPort)
         }
+        return pinSelection(base, selected)
+    }
+
+    /**
+     * Makes [selected] the node each selector group starts on.
+     *
+     * Without this the core starts on whatever the provider listed first, and the node the user picked before
+     * restarting is forgotten — the screen would say one node while the traffic went through another.
+     *
+     * Written as an extra `proxy-groups:` block would not work (duplicate top-level keys). Instead the chosen
+     * name is injected into every selector group's member list as its first entry, which is how mihomo picks the
+     * default; the controller switch after start then moves the group for real.
+     */
+    private fun pinSelection(config: String, selected: String?): String {
+        if (selected.isNullOrBlank()) return config
+        val quoted = "\"" + selected.replace("\"", "'") + "\""
+        val lines = config.lines()
+        val out = StringBuilder()
+        var inGroups = false
+        var inSelector = false
+        var inserted = false
+        for (line in lines) {
+            val trimmed = line.trimStart()
+            val lead = line.length - trimmed.length
+            when {
+                trimmed.startsWith("proxy-groups:") -> { inGroups = true; out.appendLine(line); continue }
+                inGroups && lead == 0 && trimmed.isNotEmpty() -> { inGroups = false; inSelector = false }
+                inGroups && trimmed.startsWith("- ") -> {
+                    inSelector = trimmed.contains("type: select") || trimmed.contains("type: \"select\"")
+                    out.appendLine(line)
+                    continue
+                }
+                inGroups && inSelector && trimmed.startsWith("proxies:") -> {
+                    out.appendLine(line)
+                    if (!inserted) { out.appendLine("      - $quoted"); inserted = true }
+                    continue
+                }
+            }
+            out.appendLine(line)
+        }
+        return out.toString()
     }
 
     /** Group names in the order the provider lists them, with their nodes. This is the picker's data. */
