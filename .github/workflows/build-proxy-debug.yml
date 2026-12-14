@@ -9,7 +9,7 @@ on:
       - '**.md'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -58,3 +58,16 @@ jobs:
           name: antigem-proxy-debug
           path: out/*.apk
           if-no-files-found: warn
+
+      # Also published as a release asset: the in-app browser and Android's own downloader can fetch a release
+      # asset with resume support, which an artifact zip cannot.
+      - name: Publish to Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="proxy-debug-$(date +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" out/*.apk \
+            --title "Proxy debug $TAG" \
+            --notes "Built from ${{ github.sha }} (proxy feature branch)" \
+            --prerelease || true
