@@ -760,6 +760,16 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        <!-- Built-in proxy: a foreground service so Android does not freeze the core while agents work
+             with the screen off. Not exported: only this app starts and stops it. -->
+        <service
+            android:name="ai.antigem.data.proxy.ProxyService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the bundled proxy core that the AI agents use for network access." />
+        </service>
     </application>
 
 </manifest>

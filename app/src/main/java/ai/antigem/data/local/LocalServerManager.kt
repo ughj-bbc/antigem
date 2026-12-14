@@ -296,7 +296,22 @@ object LocalServerManager {
 
         // --no-proxy-headers: on the phone every app reaches the bridge on loopback, so X-Forwarded-For can't be trusted
         // (it would let them get around the failure limit); an older bridge ignores the flag
-        return "$bridgeCmd -f --token $token -p $bridgePort --hub-port $hubPort --tz-offset $tzOffset --no-proxy-headers$binParam$claudeBinParam$openCodeBinParam$codexBinParam$agentFlags"
+        val bridgeArgs = "$bridgeCmd -f --token $token -p $bridgePort --hub-port $hubPort --tz-offset $tzOffset --no-proxy-headers$binParam$claudeBinParam$openCodeBinParam$codexBinParam$agentFlags"
+
+        // The bridge starts every agent as a child that inherits its environment (codex, claude, opencode all do
+        // `env := os.Environ()`), so exporting the proxy here is what makes all of them use the built-in proxy —
+        // no per-agent setting. NO_PROXY keeps loopback and the LAN direct, or the app could not reach its own
+        // bridge through the proxy.
+        val proxyExport = if (ai.antigem.data.proxy.ProxyStore.enabled(context)) {
+            val url = ai.antigem.data.proxy.ProxyStore.localProxyUrl(context)
+            "export HTTP_PROXY=\"$url\" HTTPS_PROXY=\"$url\" http_proxy=\"$url\" https_proxy=\"$url\" " +
+                "ALL_PROXY=\"$url\" all_proxy=\"$url\" " +
+                "NO_PROXY=\"localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\" " +
+                "no_proxy=\"localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\"; "
+        } else {
+            ""
+        }
+        return proxyExport + bridgeArgs
     }
 
     /**
